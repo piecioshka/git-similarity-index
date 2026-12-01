@@ -18,15 +18,23 @@ export function getLinesBytes(bytes: number[]): number[][] {
   );
 }
 
+/**
+ * Convert CRLF and lone CR line endings to LF, so the same text saved
+ * with different line endings is treated as identical.
+ */
+export function normalizeLineEndings(text: string): string {
+  return text.replace(/\r\n?/g, "\n");
+}
+
 export function getSimilarityIndexForText(
   content1: string,
   content2: string
 ): number {
   logger("Calculating similarity index for text", { content1, content2 });
-  const bytes1 = Buffer.from(content1).toJSON();
+  const bytes1 = Buffer.from(normalizeLineEndings(content1)).toJSON();
   const lineBytes1 = getLinesBytes(bytes1.data);
 
-  const bytes2 = Buffer.from(content2).toJSON();
+  const bytes2 = Buffer.from(normalizeLineEndings(content2)).toJSON();
   const size2 = bytes2.data.length;
   const lineBytes2 = getLinesBytes(bytes2.data);
 

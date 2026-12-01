@@ -32,4 +32,24 @@ suite("getSimilarityIndexForText", (test) => {
     const result = getSimilarityIndexForText(text1, text2);
     expect(result).toBe(expected);
   });
+
+  test("should ignore the difference between LF and CRLF line endings", () => {
+    const lf = "a\nb\nc\n";
+    const crlf = "a\r\nb\r\nc\r\n";
+    expect(getSimilarityIndexForText(lf, crlf)).toBe(100);
+    expect(getSimilarityIndexForText(crlf, lf)).toBe(100);
+  });
+
+  test("should treat a lone CR as a line ending", () => {
+    expect(getSimilarityIndexForText("a\nb\nc\n", "a\rb\rc\r")).toBe(100);
+  });
+
+  test("should normalize mixed line endings", () => {
+    const mixed = "a\r\nb\nc\rd";
+    expect(getSimilarityIndexForText("a\nb\nc\nd", mixed)).toBe(100);
+    expect(getSimilarityIndexForText(mixed, "a\r\nb\r\nc\r\nd")).toBe(100);
+    expect(getSimilarityIndexForText("a\nb\n", mixed)).toBe(
+      getSimilarityIndexForText("a\nb\n", "a\nb\nc\nd")
+    );
+  });
 });

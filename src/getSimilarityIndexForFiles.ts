@@ -16,7 +16,7 @@ async function getFileContentFromGit(filename: string): Promise<string> {
       ["show", `HEAD:${filename}`],
       (error: ExecFileException | null, stdout: string, stderr: string) => {
         if (error) {
-          return reject(`Error: ${stderr}`.trim());
+          return reject(new Error(stderr.trim() || error.message));
         }
         resolve(stdout);
       }

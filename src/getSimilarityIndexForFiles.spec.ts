@@ -20,18 +20,22 @@ suite("getSimilarityIndexForFiles", (test) => {
     expect(similarityIndex).toBe(46.34);
   });
 
-  test("should throw an error for non existed files in Git Repo", async () => {
-    try {
-      // prettier-ignore
-      await getSimilarityIndexForFiles(
-        "mocks/file3.txt",
-        "mocks/file4.md",
-        { useGit: true }
-      );
-    } catch (error) {
-      expect(error).toBe(
-        "Error: fatal: path 'mocks/file3.txt' does not exist in 'HEAD'"
-      );
-    }
+  test("should reject with an Error for non existed files in Git Repo", async () => {
+    // prettier-ignore
+    const promise = getSimilarityIndexForFiles(
+      "mocks/file3.txt",
+      "mocks/file4.md",
+      { useGit: true }
+    );
+    await expect(promise).rejects.toBeInstanceOf(Error);
+    await expect(promise).rejects.toThrow(
+      "fatal: path 'mocks/file3.txt' does not exist in 'HEAD'"
+    );
+  });
+
+  test("should reject with an Error for non existed files on disk", async () => {
+    await expect(
+      getSimilarityIndexForFiles("mocks/file1.txt", "mocks/file3.txt")
+    ).rejects.toThrow("ENOENT");
   });
 });

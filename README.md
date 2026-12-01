@@ -26,7 +26,22 @@ npm install -g git-similarity-index
 git-similarity-index mocks/file1.txt mocks/file2.txt
 # or
 git-similarity-index mocks/file1.txt mocks/file2.txt --use-git
+
+git-similarity-index --help
+git-similarity-index --version
 ```
+
+Exit codes:
+
+- `0` - success (also for `--help` and `--version`),
+- `1` - runtime error, e.g. a missing file or a file that is not in `HEAD` with `--use-git` (a one-line message is printed to stderr),
+- `2` - usage error, e.g. a wrong number of files or an unknown option.
+
+## Line endings
+
+Before comparing, line endings are normalized: `\r\n` (CRLF) and a lone `\r` (CR) are converted to `\n` (LF). The same text saved with LF and with CRLF has a similarity index of `100`.
+
+Git does something similar when it detects renames: for text files it skips the `\r` in every `\r\n` pair while hashing lines (`diffcore-delta.c`), so `git diff -M` reports a file converted from LF to CRLF as a 100% rename. Git does not treat a lone `\r` as a line break, though, so for files with old Mac (CR-only) line endings this tool reports a higher similarity than Git would.
 
 ## Usage
 

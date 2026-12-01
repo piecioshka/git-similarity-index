@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "coverage": "npm run test -- --coverage",
     "build": "tsc",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "pretest": "npm run build"
   },
   "dependencies": {
     "debug": "^4.4.3"
