@@ -1,27 +1,46 @@
+import { isUtf8 } from "buffer";
 import * as fs from "fs/promises";
-import { execFile, ExecFileException } from "child_process";
+import { execFile } from "child_process";
 import debug from "debug";
-import { getSimilarityIndexForText } from "./getSimilarityIndexForText";
+import { getSimilarityIndexForBytes } from "./getSimilarityIndex";
+import {
+  normalizeLineEndings,
+  normalizeLineEndingsInBytes,
+} from "./getSimilarityIndexForText";
 
 const logger = debug("git-similarity-index:files");
 
-async function getFileContentFromDisk(filename: string): Promise<string> {
-  return await fs.readFile(filename, "utf-8");
+async function getFileContentFromDisk(filename: string): Promise<Buffer> {
+  return await fs.readFile(filename);
 }
 
-async function getFileContentFromGit(filename: string): Promise<string> {
+async function getFileContentFromGit(filename: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     execFile(
       "git",
       ["show", `HEAD:${filename}`],
-      (error: ExecFileException | null, stdout: string, stderr: string) => {
+      { encoding: "buffer", maxBuffer: Infinity },
+      (error, stdout, stderr) => {
         if (error) {
-          return reject(new Error(stderr.trim() || error.message));
+          return reject(new Error(stderr.toString().trim() || error.message));
         }
         resolve(stdout);
       }
     );
   });
+}
+
+/**
+ * Bytes of the content read as UTF-8 text with normalized line endings,
+ * the same as `Buffer.from(normalizeLineEndings(content.toString()))`.
+ * Valid UTF-8 is normalized in place of decoding it to a string; invalid
+ * UTF-8 goes through a string, so its bytes are replaced like before.
+ */
+function toNormalizedBytes(content: Buffer): Uint8Array {
+  if (isUtf8(content)) {
+    return normalizeLineEndingsInBytes(content);
+  }
+  return Buffer.from(normalizeLineEndings(content.toString("utf-8")));
 }
 
 export async function getSimilarityIndexForFiles(
@@ -34,14 +53,8 @@ export async function getSimilarityIndexForFiles(
     filename2,
     options,
   });
-  let content1: string;
-  let content2: string;
-  if (options.useGit) {
-    content1 = await getFileContentFromGit(filename1);
-    content2 = await getFileContentFromGit(filename2);
-  } else {
-    content1 = await getFileContentFromDisk(filename1);
-    content2 = await getFileContentFromDisk(filename2);
-  }
-  return getSimilarityIndexForText(content1, content2);
+  const read = options.useGit ? getFileContentFromGit : getFileContentFromDisk;
+  const bytes1 = toNormalizedBytes(await read(filename1));
+  const bytes2 = toNormalizedBytes(await read(filename2));
+  return getSimilarityIndexForBytes(bytes1, bytes2);
 }

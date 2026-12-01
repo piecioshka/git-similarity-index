@@ -1,5 +1,6 @@
 import { suite, expect } from "vitest";
 import { getSimilarityIndex } from "./getSimilarityIndex";
+import { getLinesBytes } from "./getSimilarityIndexForText";
 
 const bytes = (text: string) => [...Buffer.from(text)];
 
@@ -107,5 +108,39 @@ suite("getSimilarityIndex", (test) => {
       [97, 10],
       [98, 10],
     ]);
+  });
+  test.each([
+    { text1: "a\nb\nc\nd\n", text2: "a\nb\nc\n" },
+    { text1: "a\nb\nc\n", text2: "a\r\nb\r\nc\r\n" },
+    { text1: "\0a\r\nb\n", text2: "\0a\nb\n" },
+    { text1: `${"x".repeat(200)}\n`, text2: `${"x".repeat(199)}y\n` },
+    { text1: "zażółć\ngęślą\n", text2: "zażółć\njaźń\n" },
+    { text1: "", text2: "a\n" },
+  ])(
+    "should give the same result for number[] and Uint8Array lines: $text1",
+    ({ text1, text2 }) => {
+      const asNumbers = (text: string) =>
+        getLinesBytes([...Buffer.from(text)]);
+      const asUint8Arrays = (text: string) =>
+        asNumbers(text).map((line) => Uint8Array.from(line));
+      const expected = getSimilarityIndex(asNumbers(text1), asNumbers(text2));
+      expect(
+        getSimilarityIndex(asUint8Arrays(text1), asUint8Arrays(text2))
+      ).toBe(expected);
+      expect(getSimilarityIndex(asNumbers(text1), asUint8Arrays(text2))).toBe(
+        expected
+      );
+      expect(
+        getSimilarityIndex([Buffer.from(text1)], [Buffer.from(text2)])
+      ).toBe(expected);
+    }
+  );
+
+  test("getLinesBytes should accept number[] and Uint8Array", () => {
+    const text = "a\nbc\n\nd";
+    expect(getLinesBytes(Buffer.from(text))).toEqual(
+      getLinesBytes([...Buffer.from(text)])
+    );
+    expect(getLinesBytes(new Uint8Array())).toEqual([[]]);
   });
 });

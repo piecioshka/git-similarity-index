@@ -23,10 +23,16 @@ const LF = 10;
 const CR = 13;
 
 /**
+ * Bytes of a content: a `number[]` (one number per byte), a `Uint8Array`
+ * or a `Buffer`.
+ */
+export type Bytes = ArrayLike<number>;
+
+/**
  * Git treats content with a NUL byte in the first 8000 bytes as binary
  * (`buffer_is_binary()` in xdiff-interface.c).
  */
-function isBinary(bytes: number[]): boolean {
+function isBinary(bytes: Bytes): boolean {
   const limit = Math.min(bytes.length, BINARY_SNIFF_SIZE);
   for (let i = 0; i < limit; i++) {
     if (bytes[i] === 0) return true;
@@ -41,7 +47,7 @@ function hashValue(accum1: number, accum2: number): number {
 /**
  * Map of chunk hash to the number of bytes in chunks with that hash.
  */
-function countChunks(bytes: number[]): Map<number, number> {
+function countChunks(bytes: Bytes): Map<number, number> {
   const counts = new Map<number, number>();
   const add = (hash: number, size: number) =>
     counts.set(hash, (counts.get(hash) ?? 0) + size);
@@ -73,10 +79,28 @@ function countChunks(bytes: number[]): Map<number, number> {
   return counts;
 }
 
-function flatten(lines: number[][]): number[] {
+/**
+ * Joins lines into one content without copying when there is only one line.
+ * Lines given as `Uint8Array` are joined into a `Uint8Array`; as soon as one
+ * line is a plain array, the result is a `number[]`, so values outside of
+ * 0-255 are kept exactly like before.
+ */
+function flatten(lines: ReadonlyArray<Bytes>): Bytes {
+  if (lines.length === 1) return lines[0];
+  if (lines.every((line) => line instanceof Uint8Array)) {
+    let size = 0;
+    for (const line of lines) size += line.length;
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const line of lines) {
+      bytes.set(line, offset);
+      offset += line.length;
+    }
+    return bytes;
+  }
   const bytes: number[] = [];
   for (const line of lines) {
-    for (const byte of line) bytes.push(byte);
+    for (let i = 0; i < line.length; i++) bytes.push(line[i]);
   }
   return bytes;
 }
@@ -84,7 +108,7 @@ function flatten(lines: number[][]): number[] {
 /**
  * Number of bytes of the source that are also present in the destination.
  */
-function countCopiedBytes(source: number[], destination: number[]): number {
+function countCopiedBytes(source: Bytes, destination: Bytes): number {
   const sourceCounts = countChunks(source);
   const destinationCounts = countChunks(destination);
   let copied = 0;
@@ -95,27 +119,36 @@ function countCopiedBytes(source: number[], destination: number[]): number {
 }
 
 /**
- * Similarity index of two contents given as lines of bytes (see
- * `getLinesBytes`), in percent, rounded down to two decimals, so
- * `Math.floor(result)` is the percent Git reports for a rename.
- *
- * The bytes are used as they are: line endings are not normalized here.
- * The arguments are not modified.
+ * Similarity index of two contents given as flat bytes, see
+ * `getSimilarityIndex`.
  */
-export function getSimilarityIndex(
-  lineBytes1: number[][],
-  lineBytes2: number[][]
-): number {
-  logger("Calculating similarity index for bytes", { lineBytes1, lineBytes2 });
-  const bytes1 = flatten(lineBytes1);
-  const bytes2 = flatten(lineBytes2);
+export function getSimilarityIndexForBytes(bytes1: Bytes, bytes2: Bytes): number {
   const maxSize = Math.max(bytes1.length, bytes2.length);
-
   // Identical contents are an exact rename in Git (100%), also when empty.
   if (maxSize === 0) {
     return 100;
   }
-
   const copied = countCopiedBytes(bytes1, bytes2);
   return Math.floor((copied * 10000) / maxSize) / 100;
+}
+
+/**
+ * Similarity index of two contents given as lines of bytes (see
+ * `getLinesBytes`), in percent, rounded down to two decimals, so
+ * `Math.floor(result)` is the percent Git reports for a rename.
+ *
+ * A line can be a `number[]`, a `Uint8Array` or a `Buffer`; the result is
+ * the same for the same bytes.
+ * The bytes are used as they are: line endings are not normalized here.
+ * The arguments are not modified.
+ */
+export function getSimilarityIndex(
+  lineBytes1: ReadonlyArray<Bytes>,
+  lineBytes2: ReadonlyArray<Bytes>
+): number {
+  logger("Calculating similarity index for bytes", {
+    lines1: lineBytes1.length,
+    lines2: lineBytes2.length,
+  });
+  return getSimilarityIndexForBytes(flatten(lineBytes1), flatten(lineBytes2));
 }

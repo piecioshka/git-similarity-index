@@ -86,6 +86,8 @@ import { getSimilarityIndex, getLinesBytes } from "git-similarity-index";
 })();
 ```
 
+`getLinesBytes` and `getSimilarityIndex` take bytes as a `number[]`, a `Uint8Array` or a `Buffer` (e.g. `getLinesBytes(Buffer.from(text))`), with the same result for the same bytes.
+
 ### `getSimilarityIndexForText`
 
 ```js
@@ -148,6 +150,10 @@ DEBUG=git-similarity-index:text git-similarity-index mocks/file1.txt mocks/file2
 # focus only of files
 DEBUG=git-similarity-index:files git-similarity-index mocks/file1.txt mocks/file2.txt
 ```
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md), including the migration notes from 1.x to 2.0.0.
 
 ## License
 

@@ -39,6 +39,7 @@
     "types",
     "package.json",
     "LICENSE",
+    "CHANGELOG.md",
     "README.md",
     "!**/*.spec.*"
   ],
