@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.1 (2026-12-02)
 
 - Lower memory use for big files. The content used to be kept as `number[]` (one JS number per byte, plus an array per line and a flattened copy), so a pair of 13 MB files took about 1.4 GB of memory and a pair of 100 MB files crashed with "JavaScript heap out of memory". The files and text APIs and the CLI now keep the bytes in a `Buffer`: the 13 MB pair takes about 130 MB, the 100 MB pair about 390 MB. The results are the same, bit for bit.
 - `getSimilarityIndex` and `getLinesBytes` accept a `Uint8Array` (or a `Buffer`) as well as a `number[]`, with the same result for the same bytes. The `number[]` form still works.
