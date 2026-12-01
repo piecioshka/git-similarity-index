@@ -47,7 +47,7 @@ suite("CLI", (test) => {
   test("prints the similarity index and exits with 0", () => {
     const { code, stdout, stderr } = run("mocks/file1.txt", "mocks/file2.txt");
     expect(code).toBe(0);
-    expect(stdout.trim()).toBe("46.34");
+    expect(stdout.trim()).toBe("97.58");
     expect(stderr).toBe("");
   });
 
@@ -58,7 +58,7 @@ suite("CLI", (test) => {
       "--use-git"
     );
     expect(code).toBe(0);
-    expect(stdout.trim()).toBe("46.34");
+    expect(stdout.trim()).toBe("97.58");
   });
 
   test("missing file prints a one-line error and exits with 1", () => {

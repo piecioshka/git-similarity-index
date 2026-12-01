@@ -16,21 +16,32 @@ suite("getSimilarityIndexForText", (test) => {
     {
       text1: "c\nd\ne",
       text2: "b\nc\nd\ne",
-      expected: 71.43,
+      expected: 71.42,
     },
     {
       text1: "b\nc\nd\ne",
       text2: "a\nb\nc\nd\ne",
-      expected: 77.78,
+      expected: 77.77,
     },
     {
       text1: "a\nb\nc\nd\ne",
       text2: "b\ne",
-      expected: 100,
+      expected: 33.33,
     },
   ])("should return $expected", ({ text1, text2, expected }) => {
     const result = getSimilarityIndexForText(text1, text2);
     expect(result).toBe(expected);
+  });
+
+  test("should be symmetric", () => {
+    expect(getSimilarityIndexForText("a\nb\nc\nd\n", "a\nb\nc\n")).toBe(75);
+    expect(getSimilarityIndexForText("a\nb\nc\n", "a\nb\nc\nd\n")).toBe(75);
+  });
+
+  test("should return 100 for two empty texts and 0 for empty vs non-empty", () => {
+    expect(getSimilarityIndexForText("", "")).toBe(100);
+    expect(getSimilarityIndexForText("", "a\n")).toBe(0);
+    expect(getSimilarityIndexForText("a\n", "")).toBe(0);
   });
 
   test("should ignore the difference between LF and CRLF line endings", () => {

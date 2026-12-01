@@ -32,11 +32,9 @@ export function getSimilarityIndexForText(
 ): number {
   logger("Calculating similarity index for text", { content1, content2 });
   const bytes1 = Buffer.from(normalizeLineEndings(content1)).toJSON();
-  const lineBytes1 = getLinesBytes(bytes1.data);
-
   const bytes2 = Buffer.from(normalizeLineEndings(content2)).toJSON();
-  const size2 = bytes2.data.length;
-  const lineBytes2 = getLinesBytes(bytes2.data);
-
-  return getSimilarityIndex(lineBytes1, lineBytes2, size2);
+  return getSimilarityIndex(
+    getLinesBytes(bytes1.data),
+    getLinesBytes(bytes2.data)
+  );
 }

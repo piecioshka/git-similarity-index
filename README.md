@@ -37,11 +37,34 @@ Exit codes:
 - `1` - runtime error, e.g. a missing file or a file that is not in `HEAD` with `--use-git` (a one-line message is printed to stderr),
 - `2` - usage error, e.g. a wrong number of files or an unknown option.
 
+## How it is calculated
+
+The result is the same number that Git prints as `similarity index` for a rename (`git diff -M`), computed with a port of Git's own code (`diffcore-delta.c` and `estimate_similarity()` in `diffcore-rename.c`):
+
+1. Each file is cut into chunks that end with a line feed or are 64 bytes long, whichever comes first.
+2. Chunks are hashed with Git's hash into one of 107927 buckets, and each bucket counts the bytes of its chunks. Like in Git, two different chunks that land in the same bucket count as the same chunk.
+3. The copied bytes are the sum of `min(bytes in file 1, bytes in file 2)` over all buckets.
+4. The similarity index is `copied bytes / max(size of file 1, size of file 2) * 100`.
+
+The result does not depend on the order of the files, and duplicated lines count only as many times as they appear in both files.
+
+Rounding: Git rounds down to a whole percent (`75%`), this tool rounds down to two decimals (`75`, `66.66`), so `Math.floor(result)` is exactly the percent Git reports.
+
+Edge cases, the same as in Git:
+
+- two identical files, also two empty files: `100` (Git treats them as an exact rename),
+- an empty file and a non-empty file: `0`,
+- a pair with nothing in common: `0`.
+
+Git reports a rename only when the similarity is at least the `-M` threshold (50% by default), this tool always prints the number.
+
 ## Line endings
 
-Before comparing, line endings are normalized: `\r\n` (CRLF) and a lone `\r` (CR) are converted to `\n` (LF). The same text saved with LF and with CRLF has a similarity index of `100`.
+Before comparing, `getSimilarityIndexForText`, `getSimilarityIndexForFiles` and the CLI normalize line endings: `\r\n` (CRLF) and a lone `\r` (CR) are converted to `\n` (LF). The same text saved with LF and with CRLF has a similarity index of `100`.
 
-Git does something similar when it detects renames: for text files it skips the `\r` in every `\r\n` pair while hashing lines (`diffcore-delta.c`), so `git diff -M` reports a file converted from LF to CRLF as a 100% rename. Git does not treat a lone `\r` as a line break, though, so for files with old Mac (CR-only) line endings this tool reports a higher similarity than Git would.
+This is the only place where the tool differs from Git on purpose. For files without `\r` the result is the same as in Git. Git skips the `\r` in every `\r\n` pair while hashing chunks, but divides by the raw file size with every `\r`, and it does not treat a lone `\r` as a line break. So `git diff -M` reports a file converted from LF to CRLF as a rename with a lower similarity (e.g. `a\nb\nc\n` to `a\r\nb\r\nc\r\n` is `66%`), while this tool reports `100`.
+
+`getSimilarityIndex` does not normalize anything: given raw bytes, it gives the same result as Git also for CRLF, CR and binary content (a NUL byte in the first 8000 bytes, where Git does not skip `\r`).
 
 ## Usage
 
@@ -58,9 +81,8 @@ import { getSimilarityIndex, getLinesBytes } from "git-similarity-index";
   const similarityIndex = getSimilarityIndex(
     getLinesBytes(toBytes(firstPattern)),
     getLinesBytes(toBytes(secondPattern)),
-    toBytes(secondPattern).length,
   );
-  console.log(similarityIndex); // 66.67
+  console.log(similarityIndex); // 66.66
 })();
 ```
 
@@ -90,7 +112,7 @@ import { getSimilarityIndexForFiles } from "git-similarity-index";
     "mocks/file1.txt",
     "mocks/file2.txt",
   );
-  console.log(similarityIndex); // 46.34
+  console.log(similarityIndex); // 97.58
 })();
 ```
 
@@ -105,7 +127,7 @@ import { getSimilarityIndexForFiles } from "git-similarity-index";
     "mocks/file2.txt",
     { useGit: true },
   );
-  console.log(similarityIndex); // 46.34
+  console.log(similarityIndex); // 97.58
 })();
 ```
 

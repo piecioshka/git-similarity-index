@@ -2,56 +2,120 @@ import debug from "debug";
 
 const logger = debug("git-similarity-index:bytes");
 
-function isEqualArray(line1: number[], line2: number[]): boolean {
-  const size1 = line1.length;
-  const size2 = line2.length;
-  if (size1 !== size2) return false;
-  for (let i = 0; i < size1; i++) {
-    if (line1[i] !== line2[i]) return false;
+/*
+ * A port of the rename score from Git: `hash_chars()` and
+ * `diffcore_count_changes()` in diffcore-delta.c, and
+ * `estimate_similarity()` in diffcore-rename.c.
+ *
+ * The content is cut into chunks that end with LF or are 64 bytes long,
+ * whichever comes first. Each chunk is hashed into one of HASHBASE buckets
+ * and every bucket counts the bytes of its chunks. The bytes "copied" from
+ * the source are the sum of min(source count, destination count) over all
+ * buckets, and the score is copied bytes / max(source size, destination size).
+ * The hash is the same as in Git, so two different chunks that collide in
+ * Git also collide here, and the result is the same as Git's.
+ */
+
+const HASHBASE = 107927;
+const MAX_CHUNK_SIZE = 64;
+const BINARY_SNIFF_SIZE = 8000;
+const LF = 10;
+const CR = 13;
+
+/**
+ * Git treats content with a NUL byte in the first 8000 bytes as binary
+ * (`buffer_is_binary()` in xdiff-interface.c).
+ */
+function isBinary(bytes: number[]): boolean {
+  const limit = Math.min(bytes.length, BINARY_SNIFF_SIZE);
+  for (let i = 0; i < limit; i++) {
+    if (bytes[i] === 0) return true;
   }
-  return true;
+  return false;
+}
+
+function hashValue(accum1: number, accum2: number): number {
+  return ((accum1 + Math.imul(accum2, 0x61)) >>> 0) % HASHBASE;
 }
 
 /**
- * Return number of equal lines in bytes
+ * Map of chunk hash to the number of bytes in chunks with that hash.
  */
-function compareLineBytes(bytes1: number[][], bytes2: number[][]): number {
-  let sum = 0;
+function countChunks(bytes: number[]): Map<number, number> {
+  const counts = new Map<number, number>();
+  const add = (hash: number, size: number) =>
+    counts.set(hash, (counts.get(hash) ?? 0) + size);
+  const isText = !isBinary(bytes);
+  let size = 0;
+  let accum1 = 0;
+  let accum2 = 0;
 
-  for (let i = 0; i < bytes1.length; i++) {
-    const line1 = bytes1[i];
+  for (let i = 0; i < bytes.length; i++) {
+    const c = bytes[i] & 0xff;
+    // Ignore CR in a CRLF sequence if text
+    if (isText && c === CR && bytes[i + 1] === LF) continue;
 
-    for (let j = 0; j < bytes2.length; j++) {
-      const line2 = bytes2[j];
+    const old1 = accum1;
+    accum1 = ((accum1 << 7) ^ (accum2 >>> 25)) >>> 0;
+    accum2 = ((accum2 << 7) ^ (old1 >>> 25)) >>> 0;
+    accum1 = (accum1 + c) >>> 0;
+    size++;
+    if (size < MAX_CHUNK_SIZE && c !== LF) continue;
 
-      if (isEqualArray(line1, line2)) {
-        sum += line1.length;
-        bytes2.splice(j, 1);
-        break;
-      }
-    }
+    add(hashValue(accum1, accum2), size);
+    size = 0;
+    accum1 = 0;
+    accum2 = 0;
   }
-
-  return sum;
+  if (size > 0) {
+    add(hashValue(accum1, accum2), size);
+  }
+  return counts;
 }
 
+function flatten(lines: number[][]): number[] {
+  const bytes: number[] = [];
+  for (const line of lines) {
+    for (const byte of line) bytes.push(byte);
+  }
+  return bytes;
+}
+
+/**
+ * Number of bytes of the source that are also present in the destination.
+ */
+function countCopiedBytes(source: number[], destination: number[]): number {
+  const sourceCounts = countChunks(source);
+  const destinationCounts = countChunks(destination);
+  let copied = 0;
+  for (const [hash, sourceCount] of sourceCounts) {
+    copied += Math.min(sourceCount, destinationCounts.get(hash) ?? 0);
+  }
+  return copied;
+}
+
+/**
+ * Similarity index of two contents given as lines of bytes (see
+ * `getLinesBytes`), in percent, rounded down to two decimals, so
+ * `Math.floor(result)` is the percent Git reports for a rename.
+ *
+ * The bytes are used as they are: line endings are not normalized here.
+ * The arguments are not modified.
+ */
 export function getSimilarityIndex(
   lineBytes1: number[][],
-  lineBytes2: number[][],
-  size2: number
+  lineBytes2: number[][]
 ): number {
-  logger("Calculating similarity index for bytes", {
-    lineBytes1,
-    lineBytes2,
-    size2,
-  });
-  const equalLines = compareLineBytes(lineBytes1, lineBytes2);
-  const similarityIndex = (equalLines / size2) * 100;
-  if (Number.isNaN(similarityIndex)) {
-    return 0;
+  logger("Calculating similarity index for bytes", { lineBytes1, lineBytes2 });
+  const bytes1 = flatten(lineBytes1);
+  const bytes2 = flatten(lineBytes2);
+  const maxSize = Math.max(bytes1.length, bytes2.length);
+
+  // Identical contents are an exact rename in Git (100%), also when empty.
+  if (maxSize === 0) {
+    return 100;
   }
-  if (similarityIndex > 100) {
-    throw new Error("Similarity index is greater than 100");
-  }
-  return Number(Number(similarityIndex).toFixed(2));
+
+  const copied = countCopiedBytes(bytes1, bytes2);
+  return Math.floor((copied * 10000) / maxSize) / 100;
 }

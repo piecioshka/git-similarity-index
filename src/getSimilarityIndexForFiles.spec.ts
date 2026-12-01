@@ -8,7 +8,7 @@ suite("getSimilarityIndexForFiles", (test) => {
       path.join(__dirname, "../mocks/file1.txt"),
       path.join(__dirname, "../mocks/file2.txt")
     );
-    expect(similarityIndex).toBe(46.34);
+    expect(similarityIndex).toBe(97.58);
   });
 
   test("should correct measure similarity index for files in Git repo", async () => {
@@ -17,7 +17,7 @@ suite("getSimilarityIndexForFiles", (test) => {
       "mocks/file2.txt",
       { useGit: true }
     );
-    expect(similarityIndex).toBe(46.34);
+    expect(similarityIndex).toBe(97.58);
   });
 
   test("should reject with an Error for non existed files in Git Repo", async () => {
